@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AdvoEducate (Online) - Himpunan Mahasiswa Kehutanan UNRI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; scroll-behavior: smooth; }
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        .spinner { animation: spin 1s linear infinite; }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        .modal-bg { background-color: rgba(0,0,0,0.5); transition: opacity 0.3s ease; }
+        .modal-content { transition: transform 0.3s ease; }
+        .file-preview-item { position: relative; overflow: hidden; }
+        .file-preview-item .remove-file {
+            position: absolute; top: 4px; right: 4px; background-color: rgba(0,0,0,0.6);
+            color: white; border-radius: 50%; cursor: pointer; display: none;
+            width: 24px; height: 24px; align-items: center; justify-content: center;
+            font-size: 16px; line-height: 1;
+        }
+        .file-preview-item:hover .remove-file { display: flex; }
+        .sidebar-menu-item.active { background-color: #dcfce7; color: #166534; font-weight: 600; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 antialiased">
+
+    <div id="app"></div>
+    <div id="modal-root"></div>
+
+    <script type="module">
+        // ===================================================================================
+        // KONFIGURASI SUPABASE & ASET
+        // ===================================================================================
+        const SUPABASE_URL = 'https://gscbtsdravmgvekcuelb.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdzY2J0c2RyYXZtZ3Zla2N1ZWxiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTY0NDY5NDAsImV4cCI6MjA3MjAyMjk0MH0.spfEshAUFAOZfb3-EIWzM8L_n5nvJWBFaQ8088FUBlY';
+        const LOGO_URL = 'https://gscbtsdravmgvekcuelb.supabase.co/storage/v1/object/public/asset/advoeducate.png';
+
+        const { createClient } = window.supabase;
+        const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        // ===================================================================================
+        // STATE APLIKASI
+        // ===================================================================================
+        const state = {
+            currentPage: 'landing', activeDashboardPage: null, currentUser: null,
+            pengaduan: [], informasi: [], selectedPengaduanDetail: null,
+            isEditProfileModalOpen: false, isAddInfoModalOpen: false, addInfoCategory: null,
+            pengaduanSubscription: null,
+            informasiSubscription: null, 
+            fileToUpload: null, isLoadingContent: false, 
+            contentError: null
+        };
+        
+        const Icons = {
+            edit: `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`,
+            complaint: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`,
+            scholarship: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.084a1 1 0 0 0 0 1.838l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12v5a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3v-5"/></svg>`,
+            tuition: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>`,
+            jobs: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>`,
+            home: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>`,
+            history: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>`,
+            profile: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20a6 6 0 0 0-12 0"/><circle cx="12" cy="10" r="4"/><circle cx="12" cy="12" r="10"/></svg>`,
+            logout: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>`,
+            add: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>`,
+            close: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/></svg>`
+        };
+        
+        // ===================================================================================
+        // TEMPLATE HTML (KOMPONEN UI)
+        // ===================================================================================
+        const renderFunctions = {
+            LoadingSpinner: () => `<div class="w-full h-full flex items-center justify-center p-10"><div class="spinner rounded-full h-12 w-12 border-b-2 border-green-600"></div></div>`,
+            ErrorMessage: (message) => `<div class="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 rounded-lg" role="alert"><p class="font-bold">Terjadi Kesalahan</p><p>${message}</p></div>`,
+            LandingPage: () => `
+                <div class="fade-in">
+                    <header class="bg-white shadow-sm sticky top-0 z-40"><nav class="container mx-auto px-6 py-4 flex justify-between items-center"><div class="flex items-center space-x-3 cursor-pointer" onclick="window.location.reload()"><img src="${LOGO_URL}" alt="Logo AdvoEducate" class="w-10 h-10 object-contain"></div><button data-action="navigate-login" class="bg-green-600 text-white font-semibold px-6 py-2 rounded-lg hover:bg-green-700 transition-colors">Masuk</button></nav></header>
+                    <main>
+                        <section class="relative h-[70vh] flex items-center justify-center text-white text-center px-4" style="background: linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5)), url('https://images.unsplash.com/photo-1441974231531-c6227db76b6e?q=80&w=2071&auto=format&fit=crop') center/cover;"><div class="max-w-3xl"><h1 class="text-4xl md:text-6xl font-extrabold mb-4">Suara Anda, Perjuangan Kami.</h1><p class="text-lg md:text-xl mb-8">Platform terpadu untuk layanan pengaduan, informasi, dan advokasi mahasiswa Kehutanan Universitas Riau.</p><button data-action="navigate-login" class="bg-green-600 text-white font-bold px-8 py-3 rounded-lg hover:bg-green-700 transition-transform transform hover:scale-105">Mulai Gunakan Layanan</button></div></section>
+                        <section id="features" class="py-20 bg-gray-50"><div class="container mx-auto px-6 text-center"><h2 class="text-3xl font-bold text-gray-800 mb-2">Layanan Utama Kami</h2><p class="text-gray-600 mb-12 max-w-2xl mx-auto">Kami menyediakan berbagai layanan untuk mendukung kelancaran studi dan kesejahteraan Anda sebagai mahasiswa.</p><div class="grid md:grid-cols-2 lg:grid-cols-4 gap-8"><div class="bg-white p-6 rounded-xl shadow-md hover:shadow-xl transition-shadow transform hover:-translate-y-2"><div class="bg-red-100 text-red-600 rounded-full p-3 w-16 h-16 mx-auto mb-4 flex items-center justify-center">${Icons.complaint}</div><h3 class="text-xl font-semibold mb-2">Layanan Pengaduan</h3><p class="text-gray-600">Sampaikan aspirasi, keluhan, dan masalah Anda dengan mudah, aman, dan terstruktur.</p></div><div class="bg-white p-6 rounded-xl shadow-md hover:shadow-xl transition-shadow transform hover:-translate-y-2"><div class="bg-blue-100 text-blue-600 rounded-full p-3 w-16 h-16 mx-auto mb-4 flex items-center justify-center">${Icons.scholarship}</div><h3 class="text-xl font-semibold mb-2">Info Beasiswa</h3><p class="text-gray-600">Dapatkan informasi beasiswa terbaru dan terupdate langsung dari berbagai sumber terpercaya.</p></div><div class="bg-white p-6 rounded-xl shadow-md hover:shadow-xl transition-shadow transform hover:-translate-y-2"><div class="bg-green-100 text-green-600 rounded-full p-3 w-16 h-16 mx-auto mb-4 flex items-center justify-center">${Icons.tuition}</div><h3 class="text-xl font-semibold mb-2">Info UKT</h3><p class="text-gray-600">Akses informasi terkini mengenai kebijakan, jadwal, dan prosedur pembayaran UKT.</p></div><div class="bg-white p-6 rounded-xl shadow-md hover:shadow-xl transition-shadow transform hover:-translate-y-2"><div class="bg-yellow-100 text-yellow-600 rounded-full p-3 w-16 h-16 mx-auto mb-4 flex items-center justify-center">${Icons.jobs}</div><h3 class="text-xl font-semibold mb-2">Info Loker & Magang</h3><p class="text-gray-600">Temukan peluang karir dan magang yang relevan dengan jurusan Kehutanan.</p></div></div></div></section>
+                    </main>
+                    <footer class="bg-gray-800 text-white py-8"><div class="container mx-auto px-6 text-center"><p>&copy; ${new Date().getFullYear()} AdvoEducate. Dipersembahkan oleh Himpunan Mahasiswa Kehutanan FSC UNRI.</p></div></footer>
+                </div>`,
+            LoginPage: () => `
+                <div class="min-h-screen flex items-center justify-center bg-gray-100 fade-in p-4">
+                    <div class="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 space-y-6">
+                        <div class="text-center"><div class="flex items-center justify-center space-x-3 mb-4"><img src="${LOGO_URL}" alt="Logo AdvoEducate" class="w-20 h-20 object-contain"></div><h2 class="text-xl text-gray-600">Masuk untuk mengakses layanan</h2></div>
+                        <div id="message-container"></div>
+                        <form id="login-form" class="space-y-6">
+                            <div><label for="email" class="block text-sm font-medium text-gray-700">Email</label><input id="email" name="email" type="email" autocomplete="email" required class="mt-1 block w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-green-500 focus:border-green-500" placeholder="contoh@email.com"></div>
+                            <div><label for="password" class="block text-sm font-medium text-gray-700">Password</label><input id="password" name="password" type="password" required class="mt-1 block w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-green-500 focus:border-green-500" placeholder="••••••••"></div>
+                            <div><button type="submit" class="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 font-semibold transition-colors" id="login-button">Masuk</button></div>
+                        </form>
+                        <div class="text-center text-sm text-gray-500">
+                            <p>Belum punya akun? <button data-action="navigate-register" class="font-semibold text-green-600 hover:underline">Daftar di sini</button></p>
+                            <button data-action="navigate-landing" class="text-green-600 hover:underline mt-2">Kembali ke Halaman Utama</button>
+                        </div>
+                    </div>
+                </div>`,
+            RegisterPage: () => `
+                <div class="min-h-screen flex items-center justify-center bg-gray-100 fade-in p-4">
+                    <div class="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 space-y-6">
+                        <div class="text-center"><h2 class="text-2xl font-bold text-gray-800">Buat Akun Baru</h2><p class="text-gray-600">Daftar untuk mulai menggunakan AdvoEducate</p></div>
+                        <div id="message-container"></div>
+                        <form id="register-form" class="space-y-4">
+                            <div><label for="reg-email" class="block text-sm font-medium text-gray-700">Email</label><input id="reg-email" type="email" required class="mt-1 block w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"></div>
+                            <div><label for="reg-password" class="block text-sm font-medium text-gray-700">Password</label><input id="reg-password" type="password" required class="mt-1 block w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"></div>
+                            <div>
+                                <label for="reg-admin-code" class="block text-sm font-medium text-gray-700">Kode Admin (Opsional)</label>
+                                <input id="reg-admin-code" type="text" placeholder="Masukkan kode jika Anda seorang admin" class="mt-1 block w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500">
+                            </div>
+                            <div><button type="submit" class="w-full flex justify-center py-3 px-4 rounded-lg text-white bg-green-600 hover:bg-green-700 font-semibold" id="register-button">Daftar</button></div>
+                        </form>
+                        <div class="text-center text-sm text-gray-500">
+                            <p>Sudah punya akun? <button data-action="navigate-login" class="font-semibold text-green-600 hover:underline">Masuk di sini</button></p>
+                        </div>
+                    </div>
+                </div>`,
+            DashboardPage: () => {
+                const { role, name, nim } = state.currentUser || {}; 
+                const activePage = state.activeDashboardPage;
+                const menus = {
+                    admin: [ { id: 'home', label: 'Dashboard', icon: Icons.home }, { id: 'pengaduan', label: 'Manajemen Pengaduan', icon: Icons.complaint }, { id: 'beasiswa', label: 'Info Beasiswa', icon: Icons.scholarship }, { id: 'ukt', label: 'Info UKT', icon: Icons.tuition }, { id: 'loker', label: 'Info Loker', icon: Icons.jobs }, { id: 'profil', label: 'Profil', icon: Icons.profile }, ],
+                    user: [ { id: 'buat-pengaduan', label: 'Buat Pengaduan', icon: Icons.add }, { id: 'riwayat', label: 'Riwayat Pengaduan', icon: Icons.history }, { id: 'beasiswa', label: 'Info Beasiswa', icon: Icons.scholarship }, { id: 'ukt', label: 'Info UKT', icon: Icons.tuition }, { id: 'loker', label: 'Info Loker', icon: Icons.jobs }, { id: 'profil', label: 'Profil', icon: Icons.profile }, ]
+                };
+                const currentMenus = menus[role] || menus['user']; 
+                
+                let contentHTML = '';
+                if (state.isLoadingContent) { 
+                    contentHTML = renderFunctions.LoadingSpinner();
+                } else if (state.contentError) {
+                    contentHTML = renderFunctions.ErrorMessage(state.contentError);
+                } else {
+                    const pageKey = state.activeDashboardPage;
+                    const contentRenderer = state.currentUser ? (renderFunctions.DashboardContents[state.currentUser.role] || renderFunctions.DashboardContents.user)[pageKey] : null;
+                    if (contentRenderer) {
+                        contentHTML = contentRenderer();
+                    } else {
+                         if (!state.isLoadingContent) {
+                            contentHTML = renderFunctions.ErrorMessage('Halaman tidak ditemukan atau pengguna tidak valid.');
+                         } else {
+                            contentHTML = renderFunctions.LoadingSpinner(); 
+                         }
+                    }
+                }
+
+                return `<div class="flex h-screen bg-gray-100"><aside class="w-64 bg-white shadow-lg flex flex-col fixed h-full"><div class="h-20 flex items-center justify-center px-4 border-b"><div class="flex items-center space-x-3"><img src="${LOGO_URL}" alt="Logo AdvoEducate" class="w-10 h-10 object-contain"></div></div><nav class="flex-1 px-4 py-4 space-y-2">${currentMenus.map(menu => `<a href="#" data-action="navigate-dashboard" data-page="${menu.id}" class="sidebar-menu-item flex items-center px-4 py-2 text-gray-700 rounded-lg transition-colors duration-200 hover:bg-gray-200 ${activePage === menu.id ? 'active' : ''}"><span class="mr-3">${menu.icon}</span>${menu.label}</a>`).join('')}</nav><div class="px-4 py-4 border-t"><div class="flex items-center space-x-3 mb-4"><div class="w-10 h-10 bg-green-600 rounded-full flex items-center justify-center text-white font-bold text-lg">${name ? name.charAt(0).toUpperCase() : 'U'}</div><div><p class="font-semibold text-sm">${name || 'User'}</p><p class="text-xs text-gray-500">${nim || ''}</p></div></div><button data-action="logout" class="w-full flex items-center justify-center px-4 py-2 text-red-600 bg-red-100 rounded-lg hover:bg-red-200 transition-colors"><span class="mr-2">${Icons.logout}</span>Logout</button></div></aside><main class="flex-1 ml-64 p-6 md:p-8 overflow-y-auto"><div id="dashboard-content">${contentHTML}</div></main></div>`;
+            },
+            getStatusBadge: (status) => {
+                const styles = { 'Terkirim': 'text-blue-800 bg-blue-100', 'Diproses': 'text-yellow-800 bg-yellow-100', 'Selesai': 'text-green-800 bg-green-100', 'Ditolak': 'text-red-800 bg-red-100' };
+                return `<span class="px-2 py-1 text-xs font-medium rounded-full ${styles[status] || 'text-gray-800 bg-gray-100'}">${status}</span>`;
+            },
+            DashboardContents: {
+                admin: {
+                    home: () => { const total = state.pengaduan.length; const terkirim = state.pengaduan.filter(p => p.status === 'Terkirim').length; const diproses = state.pengaduan.filter(p => p.status === 'Diproses').length; return `<div class="fade-in"><h1 class="text-3xl font-bold text-gray-900 mb-6">Dashboard Admin</h1><div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8"><div class="bg-white p-6 rounded-xl shadow-md"><p class="text-sm text-gray-500">Total Pengaduan</p><p class="text-3xl font-bold">${total}</p></div><div class="bg-white p-6 rounded-xl shadow-md"><p class="text-sm text-gray-500">Perlu Diproses</p><p class="text-3xl font-bold">${terkirim}</p></div><div class="bg-white p-6 rounded-xl shadow-md"><p class="text-sm text-gray-500">Sedang Diproses</p><p class="text-3xl font-bold">${diproses}</p></div></div><h2 class="text-2xl font-bold text-gray-900 mb-4">Pengaduan Terbaru</h2>${renderFunctions.DashboardContents.admin.pengaduan(true)}</div>`; },
+                    pengaduan: (isSlice = false) => { const dataToShow = isSlice ? state.pengaduan.slice(0, 5) : state.pengaduan; return `<div class="fade-in">${!isSlice ? `<h1 class="text-3xl font-bold text-gray-900 mb-6">Manajemen Pengaduan</h1>` : ''}<div class="bg-white rounded-xl shadow-md overflow-hidden"><div class="overflow-x-auto"><table class="w-full text-sm text-left text-gray-500"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th class="px-6 py-3">Pelapor (NIM)</th><th class="px-6 py-3">Judul</th><th class="px-6 py-3">Tanggal</th><th class="px-6 py-3">Status</th><th class="px-6 py-3">Aksi</th></tr></thead><tbody>${dataToShow.length > 0 ? dataToShow.map(p => `<tr class="bg-white border-b hover:bg-gray-50"><td class="px-6 py-4 font-medium text-gray-900">${p.nim || 'N/A'}</td><td class="px-6 py-4">${p.judul}</td><td class="px-6 py-4">${new Date(p.created_at).toLocaleDateString('id-ID')}</td><td class="px-6 py-4">${renderFunctions.getStatusBadge(p.status)}</td><td class="px-6 py-4"><button data-action="show-detail" data-id="${p.id}" class="font-medium text-green-600 hover:underline">Detail</button></td></tr>`).join('') : `<tr><td colspan="5" class="text-center py-8">Belum ada pengaduan.</td></tr>`}</tbody></table></div></div></div>`; },
+                    _infoPage: (kategori) => {
+                        const data = state.informasi.filter(i => i.kategori === kategori);
+                        const isAdmin = state.currentUser.role === 'admin';
+                        return `<div class="fade-in"><div class="flex justify-between items-center mb-6"><h1 class="text-3xl font-bold text-gray-900">Info ${kategori}</h1>${isAdmin ? `<button data-action="show-add-info-modal" data-kategori="${kategori}" class="bg-green-600 text-white font-semibold px-4 py-2 rounded-lg hover:bg-green-700 flex items-center space-x-2">${Icons.add} <span>Tambah Info Baru</span></button>` : ''}</div><div class="space-y-6">${data.length > 0 ? data.map(item => `<div class="bg-white rounded-xl shadow-md p-6"><h3 class="text-xl font-bold mb-2">${item.judul}</h3><p class="text-gray-600 mb-4 whitespace-pre-wrap">${item.konten}</p>${item.file_url ? `<a href="${item.file_url}" target="_blank" class="text-green-600 hover:underline font-semibold">Lihat Lampiran</a>` : ''}</div>`).join('') : `<div class="bg-white p-8 rounded-xl shadow-md text-center text-gray-500">Belum ada informasi ${kategori}.</div>`}</div></div>`;
+                    },
+                    beasiswa: () => renderFunctions.DashboardContents.admin._infoPage('Beasiswa'), 
+                    ukt: () => renderFunctions.DashboardContents.admin._infoPage('UKT'), 
+                    loker: () => renderFunctions.DashboardContents.admin._infoPage('Loker'), 
+                    profil: () => renderFunctions.DashboardContents.user.profil(),
+                },
+                user: {
+                    'buat-pengaduan': () => `<div class="fade-in max-w-2xl mx-auto"><h1 class="text-3xl font-bold text-gray-900 mb-6">Buat Pengaduan Baru</h1><div class="bg-white p-8 rounded-xl shadow-md"><form id="form-pengaduan" class="space-y-6"><div><label for="judul" class="block text-sm font-medium text-gray-700">Judul Pengaduan</label><input type="text" id="judul" required class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"></div><div><label for="deskripsi" class="block text-sm font-medium text-gray-700">Deskripsi Rinci</label><textarea id="deskripsi" rows="5" required class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"></textarea></div><div><label class="block text-sm font-medium text-gray-700">Lampiran (Opsional)</label><div id="upload-container" class="mt-2 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-lg"><div id="upload-area" class="space-y-1 text-center"><svg class="mx-auto h-12 w-12 text-gray-400" stroke="currentColor" fill="none" viewBox="0 0 48 48"><path d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg><div class="flex text-sm text-gray-600"><label for="lampiran-input" class="relative cursor-pointer bg-white rounded-md font-medium text-green-600 hover:text-green-500"><span>Upload file</span><input id="lampiran-input" name="lampiran" type="file" class="sr-only"></label><p class="pl-1">atau drag and drop</p></div><p class="text-xs text-gray-500">Maks. 10MB</p></div><div id="preview-area" class="hidden"></div></div></div><div id="message-container-pengaduan"></div><button type="submit" class="w-full bg-green-600 text-white font-semibold px-4 py-3 rounded-lg hover:bg-green-700 transition-colors flex justify-center items-center" id="submit-pengaduan-btn">Kirim Pengaduan</button></form></div></div>`,
+                    riwayat: () => { const myPengaduan = state.pengaduan; return `<div class="fade-in"><h1 class="text-3xl font-bold text-gray-900 mb-6">Riwayat Pengaduan Saya</h1><div class="space-y-6">${myPengaduan.length > 0 ? myPengaduan.map(p => `<div class="bg-white p-6 rounded-xl shadow-md"><div class="flex justify-between items-start"><div><h3 class="text-lg font-bold text-gray-800">${p.judul}</h3><p class="text-sm text-gray-500">Dikirim pada: ${new Date(p.created_at).toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' })}</p></div>${renderFunctions.getStatusBadge(p.status)}</div><div class="mt-6"><ol class="items-center sm:flex"><li class="relative mb-6 sm:mb-0"><div class="flex items-center"><div class="z-10 flex items-center justify-center w-6 h-6 bg-green-200 rounded-full ring-8 ring-white"><svg class="w-2.5 h-2.5 text-green-800" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M20 4a2 2 0 0 0-2-2h-2V1a1 1 0 0 0-2 0v1h-3V1a1 1 0 0 0-2 0v1H6V1a1 1 0 0 0-2 0v1H2a2 2 0 0 0-2 2v2h20V4Z"/><path d="M0 18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8H0v10Zm5-8h10a1 1 0 0 1 0 2H5a1 1 0 0 1 0-2Z"/></svg></div><div class="hidden sm:flex w-full bg-gray-200 h-0.5"></div></div><div class="mt-3 sm:pr-8"><h3 class="text-lg font-semibold text-gray-900">Terkirim</h3></div></li><li class="relative mb-6 sm:mb-0"><div class="flex items-center"><div class="z-10 flex items-center justify-center w-6 h-6 ${['Diproses', 'Selesai', 'Ditolak'].includes(p.status) ? 'bg-green-200' : 'bg-gray-200'} rounded-full ring-8 ring-white"><svg class="w-2.5 h-2.5 ${['Diproses', 'Selesai', 'Ditolak'].includes(p.status) ? 'text-green-800' : 'text-gray-800'}" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M20 4a2 2 0 0 0-2-2h-2V1a1 1 0 0 0-2 0v1h-3V1a1 1 0 0 0-2 0v1H6V1a1 1 0 0 0-2 0v1H2a2 2 0 0 0-2 2v2h20V4Z"/><path d="M0 18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8H0v10Zm5-8h10a1 1 0 0 1 0 2H5a1 1 0 0 1 0-2Z"/></svg></div><div class="hidden sm:flex w-full h-0.5 ${['Selesai', 'Ditolak'].includes(p.status) ? 'bg-green-200' : 'bg-gray-200'}"></div></div><div class="mt-3 sm:pr-8"><h3 class="text-lg font-semibold text-gray-900">Diproses</h3></div></li><li class="relative"><div class="flex items-center"><div class="z-10 flex items-center justify-center w-6 h-6 ${['Selesai', 'Ditolak'].includes(p.status) ? 'bg-green-200' : 'bg-gray-200'} rounded-full ring-8 ring-white"><svg class="w-2.5 h-2.5 ${['Selesai', 'Ditolak'].includes(p.status) ? 'text-green-800' : 'text-gray-800'}" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M20 4a2 2 0 0 0-2-2h-2V1a1 1 0 0 0-2 0v1h-3V1a1 1 0 0 0-2 0v1H6V1a1 1 0 0 0-2 0v1H2a2 2 0 0 0-2 2v2h20V4Z"/><path d="M0 18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8H0v10Zm5-8h10a1 1 0 0 1 0 2H5a1 1 0 0 1 0-2Z"/></svg></div></div><div class="mt-3"><h3 class="text-lg font-semibold text-gray-900">Selesai/Ditolak</h3></div></li></ol></div></div>`).join('') : `<div class="bg-white p-8 rounded-xl shadow-md text-center text-gray-500">Anda belum pernah membuat pengaduan.</div>`}</div></div>`; },
+                    beasiswa: () => renderFunctions.DashboardContents.admin._infoPage('Beasiswa'), 
+                    ukt: () => renderFunctions.DashboardContents.admin._infoPage('UKT'), 
+                    loker: () => renderFunctions.DashboardContents.admin._infoPage('Loker'),
+                    profil: () => `
+                        <div class="fade-in max-w-2xl mx-auto">
+                            <div class="flex justify-between items-center mb-6">
+                                <h1 class="text-3xl font-bold text-gray-900">Profil Saya</h1>
+                                <button data-action="show-edit-profile-modal" class="bg-green-100 text-green-800 font-semibold px-4 py-2 rounded-lg hover:bg-green-200 flex items-center space-x-2 transition-colors">
+                                    ${Icons.edit} <span>Edit Profil</span>
+                                </button>
+                            </div>
+                            <div class="bg-white p-8 rounded-xl shadow-md">
+                                <div class="space-y-6">
+                                    <div><label class="block text-sm font-medium text-gray-500">Nama Lengkap</label><p class="text-lg font-semibold text-gray-800">${state.currentUser.name || 'Belum diisi'}</p></div>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        <div><label class="block text-sm font-medium text-gray-500">NIM</label><p class="text-lg font-semibold text-gray-800">${state.currentUser.nim || 'Belum diisi'}</p></div>
+                                        <div><label class="block text-sm font-medium text-gray-500">Angkatan</label><p class="text-lg font-semibold text-gray-800">${state.currentUser.angkatan || 'Belum diisi'}</p></div>
+                                    </div>
+                                    <div><label class="block text-sm font-medium text-gray-500">Jurusan</label><p class="text-lg font-semibold text-gray-800">${state.currentUser.jurusan || 'Belum diisi'}</p></div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-500">Info Diri</label>
+                                        <p class="mt-1 whitespace-pre-wrap text-base text-gray-700 p-4 bg-gray-50 rounded-lg min-h-[60px]">${state.currentUser.bio || 'Belum diisi'}</p>
+                                    </div>
+                                    <div class="pt-4 border-t"><label class="block text-sm font-medium text-gray-500">Role</label><p class="text-lg font-semibold text-gray-800 capitalize">${state.currentUser.role || 'user'}</p></div>
+                                </div>
+                            </div>
+                        </div>
+                    `,
+                }
+            },
+            ModalDetailPengaduan: () => {
+                const pengaduan = state.selectedPengaduanDetail; if (!pengaduan) return '';
+                return `<div id="modal-backdrop" class="fixed inset-0 modal-bg flex items-center justify-center p-4 z-50 opacity-0"><div id="modal-box" class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col transform scale-95 modal-content"><div class="flex justify-between items-center p-6 border-b"><h3 class="text-2xl font-bold">Detail Pengaduan</h3><button data-action="close-modal" class="text-gray-400 hover:text-gray-600">${Icons.close}</button></div><div class="p-6 overflow-y-auto space-y-4"><div><label class="text-sm font-medium text-gray-500">Judul</label><p class="text-lg font-semibold">${pengaduan.judul}</p></div><div><label class="text-sm font-medium text-gray-500">Pelapor (NIM)</label><p>${pengaduan.nim}</p></div><div><label class="text-sm font-medium text-gray-500">Status</label><p>${renderFunctions.getStatusBadge(pengaduan.status)}</p></div><div><label class="text-sm font-medium text-gray-500">Deskripsi</label><p class="whitespace-pre-wrap">${pengaduan.deskripsi}</p></div>${pengaduan.lampiran_url ? `<div><label class="text-sm font-medium text-gray-500">Lampiran</label><div class="mt-2 border rounded-lg overflow-hidden">${pengaduan.lampiran_url.match(/\.(jpeg|jpg|gif|png)$/i) != null ? `<img src="${pengaduan.lampiran_url}" alt="Lampiran" class="w-full h-auto object-cover">` : `<a href="${pengaduan.lampiran_url}" target="_blank" class="block p-4 bg-gray-100 hover:bg-gray-200">Lihat Dokumen/Video</a>`}</div></div>` : ''}</div>${state.currentUser.role === 'admin' ? `<div class="p-6 border-t bg-gray-50"><label class="text-sm font-medium text-gray-700">Ubah Status Pengaduan</label><div class="mt-2 flex space-x-3"><button data-action="update-status" data-id="${pengaduan.id}" data-status="Diproses" class="flex-1 bg-yellow-500 text-white font-semibold px-4 py-2 rounded-lg hover:bg-yellow-600">Proses</button><button data-action="update-status" data-id="${pengaduan.id}" data-status="Selesai" class="flex-1 bg-green-600 text-white font-semibold px-4 py-2 rounded-lg hover:bg-green-700">Selesai</button><button data-action="update-status" data-id="${pengaduan.id}" data-status="Ditolak" class="flex-1 bg-red-600 text-white font-semibold px-4 py-2 rounded-lg hover:bg-red-700">Tolak</button></div></div>` : ''}</div></div>`;
+            },
+            ModalEditProfile: () => {
+                const { name, nim, angkatan, jurusan, bio } = state.currentUser;
+                return `
+                <div id="modal-edit-profile-backdrop" class="fixed inset-0 modal-bg flex items-center justify-center p-4 z-50 opacity-0">
+                    <div id="modal-edit-profile-box" class="bg-white rounded-2xl shadow-2xl w-full max-w-lg transform scale-95 modal-content">
+                        <div class="flex justify-between items-center p-6 border-b"><h3 class="text-2xl font-bold">Edit Profil</h3><button data-action="close-edit-profile-modal" class="text-gray-400 hover:text-gray-600">${Icons.close}</button></div>
+                        <div class="p-6">
+                            <div id="edit-profile-message-container"></div>
+                            <form id="form-edit-profile" class="space-y-4">
+                                <div><label for="edit-name" class="block text-sm font-medium text-gray-700">Nama Lengkap</label><input id="edit-name" type="text" required value="${name || ''}" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"></div>
+                                <div><label for="edit-nim" class="block text-sm font-medium text-gray-700">NIM</label><input id="edit-nim" type="text" required value="${nim || ''}" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"></div>
+                                <div><label for="edit-angkatan" class="block text-sm font-medium text-gray-700">Angkatan</label><input id="edit-angkatan" type="number" placeholder="Contoh: 2021" value="${angkatan || ''}" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"></div>
+                                <div><label for="edit-jurusan" class="block text-sm font-medium text-gray-700">Jurusan</label><input id="edit-jurusan" type="text" placeholder="Contoh: Kehutanan" value="${jurusan || ''}" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"></div>
+                                <div><label for="edit-bio" class="block text-sm font-medium text-gray-700">Info Diri</label><textarea id="edit-bio" rows="3" placeholder="Ceritakan sedikit tentang diri Anda..." class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500">${bio || ''}</textarea></div>
+                                <div class="pt-4 flex justify-end space-x-3">
+                                    <button type="button" data-action="close-edit-profile-modal" class="bg-gray-100 text-gray-700 font-semibold px-4 py-2 rounded-lg hover:bg-gray-200">Batal</button>
+                                    <button type="submit" id="update-profile-button" class="bg-green-600 text-white font-semibold px-4 py-2 rounded-lg hover:bg-green-700 flex items-center justify-center min-w-[120px]">Simpan</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>`;
+            },
+            ModalAddInfo: () => {
+                if (!state.isAddInfoModalOpen) return '';
+                const kategori = state.addInfoCategory;
+                return `
+                <div id="modal-add-info-backdrop" class="fixed inset-0 modal-bg flex items-center justify-center p-4 z-50 opacity-0">
+                    <div id="modal-add-info-box" class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl transform scale-95 modal-content">
+                        <div class="flex justify-between items-center p-6 border-b"><h3 class="text-2xl font-bold">Tambah Info ${kategori} Baru</h3><button data-action="close-add-info-modal" class="text-gray-400 hover:text-gray-600">${Icons.close}</button></div>
+                        <div class="p-6">
+                            <div id="add-info-message-container"></div>
+                            <form id="form-add-info" class="space-y-4">
+                                <input type="hidden" id="info-kategori" value="${kategori}">
+                                <div><label for="info-judul" class="block text-sm font-medium text-gray-700">Judul</label><input id="info-judul" type="text" required class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"></div>
+                                <div><label for="info-konten" class="block text-sm font-medium text-gray-700">Konten / Deskripsi</label><textarea id="info-konten" rows="6" required class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"></textarea></div>
+                                <div><label for="info-lampiran" class="block text-sm font-medium text-gray-700">Lampiran (Opsional)</label><input id="info-lampiran" type="file" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-green-50 file:text-green-700 hover:file:bg-green-100"/></div>
+                                <div class="pt-4 flex justify-end space-x-3">
+                                    <button type="button" data-action="close-add-info-modal" class="bg-gray-100 text-gray-700 font-semibold px-4 py-2 rounded-lg hover:bg-gray-200">Batal</button>
+                                    <button type="submit" id="add-info-button" class="bg-green-600 text-white font-semibold px-4 py-2 rounded-lg hover:bg-green-700 flex items-center justify-center min-w-[120px]">Simpan</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>`;
+            },
+        };
+        
+        // ===================================================================================
+        // LOGIKA & FUNGSI UTAMA
+        // ===================================================================================
+        const actions = {
+            'navigate-landing': () => setState({ currentPage: 'landing' }),
+            'navigate-login': () => setState({ currentPage: 'login' }),
+            'navigate-register': () => setState({ currentPage: 'register' }),
+            'navigate-dashboard': async (el) => {
+                const page = el.dataset.page;
+                const currentUserId = state.currentUser?.id; 
+                const currentUserRole = state.currentUser?.role; 
+
+                // 1. Langsung ganti halaman di UI, jangan loading
+                setState({ activeDashboardPage: page, contentError: null, isLoadingContent: false }); 
+
+                // 2. Jika user & ke riwayat, cek apa perlu fetch data
+                if (currentUserRole === 'user' && page === 'riwayat') {
+                    // Cek: Apakah data pengaduan sudah ada DAN milik user ini?
+                    const isRiwayatFetched = state.pengaduan.length > 0 && state.pengaduan[0].user_id === currentUserId;
+
+                    // Jika belum, fetch sekarang
+                    if (!isRiwayatFetched) {
+                         setState({ isLoadingContent: true }); // Tampilkan loading HANYA di konten
+                         const newData = await fetchUserRiwayat(currentUserId);
+                         
+                         // Pastikan user masih di halaman riwayat (tidak pindah lagi)
+                         if (state.activeDashboardPage === 'riwayat') {
+                            setState({ isLoadingContent: false, ...newData }); // Update state dgn data baru
+                         }
+                    }
+                }
+                // Halaman lain (info, profil, dll) tidak perlu fetch ulang
+            },
+            'logout': async () => {
+                console.log("Logout button clicked"); // Tes untuk melihat apakah klik terdaftar
+                const { error } = await supabase.auth.signOut();
+                if (error) {
+                    console.error('Error saat logout:', error.message);
+                } else {
+                    console.log("Logout successful");
+                    // State akan di-reset oleh onAuthStateChange
+                }
+            },
+            'show-detail': (el) => {
+                const id = parseInt(el.dataset.id);
+                const pengaduan = state.pengaduan.find(p => p.id === id);
+                setState({ selectedPengaduanDetail: pengaduan });
+            },
+            'close-modal': () => setState({ selectedPengaduanDetail: null }),
+            'show-edit-profile-modal': () => setState({ isEditProfileModalOpen: true }),
+            'close-edit-profile-modal': () => setState({ isEditProfileModalOpen: false }),
+            'show-add-info-modal': (el) => setState({ isAddInfoModalOpen: true, addInfoCategory: el.dataset.kategori }),
+            'close-add-info-modal': () => setState({ isAddInfoModalOpen: false, addInfoCategory: null }),
+            'update-status': async (el) => {
+                const id = parseInt(el.dataset.id);
+                const status = el.dataset.status;
+                const { error } = await supabase.from('pengaduan').update({ status }).eq('id', id);
+                if (!error) {
+                    setState({ selectedPengaduanDetail: null });
+                } else {
+                    console.error('Gagal update status:', error.message);
+                }
+            },
+            'remove-file': () => {
+                state.fileToUpload = null;
+                document.getElementById('lampiran-input').value = '';
+                document.getElementById('upload-area').classList.remove('hidden');
+                document.getElementById('preview-area').classList.add('hidden').innerHTML = '';
+            }
+        };
+
+        const handleLogin = async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            setLoading(true, 'login-button');
+            try {
+                const { error } = await supabase.auth.signInWithPassword({ email, password });
+                if (error) {
+                    throw error;
+                }
+                // onAuthStateChange akan menangani sisanya
+            } catch (error) {
+                showMessage(error.message || 'Terjadi kesalahan tidak terduga.', 'error');
+                setLoading(false, 'login-button'); // Pastikan loading berhenti jika error
+            } 
+            // Finally block dihapus agar loading berhenti HANYA jika sukses (ditangani auth) atau error (ditangani catch)
+        };
+        
+        const handleRegister = async (e) => {
+            e.preventDefault();
+            setLoading(true, 'register-button');
+            try {
+                const email = document.getElementById('reg-email').value;
+                const password = document.getElementById('reg-password').value;
+                const adminCodeInput = document.getElementById('reg-admin-code').value;
+                
+                let role = 'user';
+                const SECRET_ADMIN_CODE = 'ADKESMA-FSC-UNRI-2025'; 
+
+                if (adminCodeInput && adminCodeInput === SECRET_ADMIN_CODE) {
+                    role = 'admin';
+                }
+
+                const { data, error } = await supabase.auth.signUp({
+                    email, password,
+                    options: { 
+                        data: { 
+                            role: role // Ini disimpan di user_metadata
+                        } 
+                    }
+                });
+
+                if (error) {
+                    throw error;
+                }
+                showMessage('Pendaftaran berhasil! Silakan cek email Anda untuk verifikasi lalu login.', 'success');
+                e.target.reset();
+
+            } catch (error) {
+                showMessage(error.message || 'Gagal mendaftar.', 'error');
+            } finally {
+                setLoading(false, 'register-button');
+            }
+        };
+        
+        const handleUpdateProfile = async (e) => {
+            e.preventDefault();
+            setLoading(true, 'update-profile-button');
+            const messageContainer = document.getElementById('edit-profile-message-container');
+            if (messageContainer) messageContainer.innerHTML = ''; 
+
+            try {
+                const name = document.getElementById('edit-name').value;
+                const nim = document.getElementById('edit-nim').value;
+                const angkatan = document.getElementById('edit-angkatan').value;
+                const jurusan = document.getElementById('edit-jurusan').value;
+                const bio = document.getElementById('edit-bio').value;
+
+                if (!name || !nim) {
+                    throw new Error('Nama Lengkap dan NIM wajib diisi.');
+                }
+                
+                // --- PERBAIKAN BUG AKUN RUSAK ---
+                // 1. Ambil 'role' yang ada di state (jika ada)
+                const existingData = state.currentUser.role ? { role: state.currentUser.role } : {};
+
+                const { data, error } = await supabase.auth.updateUser({
+                    data: { 
+                        ...existingData, // 2. Sertakan 'role' yang lama
+                        name, 
+                        nim, 
+                        angkatan, 
+                        jurusan, 
+                        bio 
+                    } // 3. Kirim data gabungan (role + data baru)
+                });
+
+
+                if (error) {
+                    throw error; 
+                }
+
+                const meta = data.user.user_metadata;
+                const updatedUser = { ...state.currentUser, ...meta };
+                
+                setLoading(false, 'update-profile-button');
+                setState({ 
+                    currentUser: updatedUser, 
+                    isEditProfileModalOpen: false,
+                });
+                showToast('Profil berhasil diperbarui!');
+
+            } catch (error) {
+                console.error('Gagal update profil:', error);
+                showMessage(error.message || 'Terjadi kesalahan. Silakan coba lagi.', 'error', 'edit-profile-message-container');
+                setLoading(false, 'update-profile-button'); // Pastikan loading berhenti saat error
+            }
+        };
+        
+        const handleAddInfo = async (e) => {
+            e.preventDefault();
+            setLoading(true, 'add-info-button');
+            const messageContainer = document.getElementById('add-info-message-container');
+            if (messageContainer) messageContainer.innerHTML = '';
+            
+            try {
+                const judul = document.getElementById('info-judul').value;
+                const konten = document.getElementById('info-konten').value;
+                const kategori = document.getElementById('info-kategori').value;
+                const fileInput = document.getElementById('info-lampiran');
+                const file = fileInput.files[0];
+                let file_url = null;
+
+                if (file) {
+                    const filePath = `informasi/${kategori.toLowerCase()}_${Date.now()}-${file.name}`;
+                    const { error: uploadError } = await supabase.storage.from('asset').upload(filePath, file);
+                    if (uploadError) {
+                        console.error('Storage Error:', uploadError); // Log error
+                        throw uploadError; 
+                    }
+                    const { data: urlData } = supabase.storage.from('asset').getPublicUrl(filePath);
+                    file_url = urlData.publicUrl;
+                }
+
+                const { error: insertError } = await supabase.from('informasi').insert({
+                    judul, konten, kategori, file_url, user_id: state.currentUser.id
+                });
+
+                if (insertError) {
+                    throw insertError; 
+                }
+
+                console.log("Info baru berhasil ditambahkan.");
+                showToast('Informasi berhasil ditambahkan!');
+                
+                setLoading(false, 'add-info-button'); 
+                setState({ isAddInfoModalOpen: false, addInfoCategory: null }); 
+                e.target.reset(); 
+
+            } catch (error) {
+                console.error('Gagal tambah info:', error.message);
+                showMessage(error.message || 'Terjadi kesalahan. Silakan coba lagi.', 'error', 'add-info-message-container');
+                // --- PERBAIKAN BUG LOADING TERUS (ADMIN) ---
+                setLoading(false, 'add-info-button'); // Pastikan loading berhenti saat error
+            }
+        };
+
+        // ===================================================================================
+        // INI FUNGSI YANG DIPERBAIKI (BUG TOMBOL LOGOUT MATI)
+        // ===================================================================================
+        const handleCreatePengaduan = async (e) => {
+            e.preventDefault();
+            if(!state.currentUser.name || !state.currentUser.nim) {
+                showToast('Harap lengkapi Nama dan NIM di halaman profil sebelum membuat pengaduan.');
+                actions['navigate-dashboard']({ dataset: { page: 'profil' } });
+                return;
+            }
+
+            setLoading(true, 'submit-pengaduan-btn');
+            const judul = document.getElementById('judul').value;
+            const deskripsi = document.getElementById('deskripsi').value;
+            let lampiran_url = null;
+            
+            try {
+                if (state.fileToUpload) {
+                    const file = state.fileToUpload;
+                    const filePath = `pengaduan/${state.currentUser.id}/${Date.now()}-${file.name}`;
+                    const { error: uploadError } = await supabase.storage.from('asset').upload(filePath, file);
+                    
+                    if (uploadError) {
+                        console.error('Storage Error:', uploadError); // Log error
+                        throw uploadError;
+                    }
+                    const { data: urlData } = supabase.storage.from('asset').getPublicUrl(filePath);
+                    lampiran_url = urlData.publicUrl;
+                }
+
+                const { error: insertError } = await supabase.from('pengaduan').insert({
+                    judul, deskripsi, lampiran_url,
+                    user_id: state.currentUser.id,
+                    nim: state.currentUser.nim
+                });
+
+                if (insertError) {
+                    throw insertError;
+                }
+
+                showToast('Pengaduan berhasil dikirim!');
+                
+                e.target.reset(); 
+                state.fileToUpload = null; 
+                // Reset preview file
+                const uploadArea = document.getElementById('upload-area');
+                const previewArea = document.getElementById('preview-area');
+                if(uploadArea) uploadArea.classList.remove('hidden');
+                if(previewArea) previewArea.classList.add('hidden').innerHTML = '';
+                
+                // --- PERBAIKAN BUG MACET ---
+                // 1. Hentikan loading SEBELUM pindah halaman
+                setLoading(false, 'submit-pengaduan-btn'); 
+                
+                // 2. Pindah halaman
+                actions['navigate-dashboard']({ dataset: { page: 'riwayat' } }); 
+
+            } catch (error) {
+                 console.error('Gagal buat pengaduan:', error.message);
+                 showMessage(error.message || 'Gagal membuat pengaduan.', 'error', 'message-container-pengaduan');
+                 // --- PERBAIKAN BUG LOADING TERUS (USER) ---
+                 setLoading(false, 'submit-pengaduan-btn'); // Pastikan loading berhenti jika error
+            }
+            // 3. BLOK 'FINALLY' YANG BERMASALAH SUDAH DIHAPUS DARI SINI
+        };
+
+        const handleFileChange = (file) => {
+            if (!file) return;
+            state.fileToUpload = file;
+            const uploadArea = document.getElementById('upload-area');
+            const previewArea = document.getElementById('preview-area');
+            uploadArea.classList.add('hidden');
+            previewArea.classList.remove('hidden');
+            const fileType = file.type.startsWith('image/') ? 'image' : 'other';
+            previewArea.innerHTML = `<div class="file-preview-item w-32 h-32 border rounded-lg mx-auto p-2 flex flex-col items-center justify-center"><div data-action="remove-file" class="remove-file">${Icons.close.replace(/24/g, '16')}</div>${fileType === 'image' ? `<img src="${URL.createObjectURL(file)}" class="w-full h-full object-cover rounded-lg">` : `<svg class="w-12 h-12 text-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg><p class="text-xs text-gray-500 truncate mt-2 w-full text-center">${file.name}</p>`}</div>`;
+        };
+        
+        // --- LOGIKA PENGAMBILAN DATA YANG SUDAH DIPERBAIKI ---
+        const fetchInitialData = async (userId, userRole) => {
+             console.log("Memulai pengambilan data awal...");
+             try {
+                let pengaduanData = []; // Default data pengaduan kosong
+                
+                // 1. HANYA ambil data pengaduan jika dia admin
+                if (userRole === 'admin') {
+                    const { data, error } = await supabase
+                        .from('pengaduan')
+                        .select('id, created_at, judul, deskripsi, lampiran_url, status, user_id, nim')
+                        .order('created_at', { ascending: false });
+                    if (error) throw error;
+                    pengaduanData = data || [];
+                    console.log("Data pengaduan admin dimuat.");
+                }
+                // Jika user biasa, 'pengaduanData' akan tetap [] (kosong), dan baru diisi saat ke 'riwayat'
+
+                // 2. Ambil data informasi untuk SEMUA user
+                const { data: infoData, error: infoError } = await supabase
+                    .from('informasi')
+                    .select('id, created_at, judul, konten, kategori, file_url')
+                    .order('created_at', { ascending: false });
+                
+                if (infoError) throw infoError;
+                console.log("Data informasi dimuat.");
+
+                return { 
+                    pengaduan: pengaduanData, // Berisi data jika admin, kosong jika user
+                    informasi: infoData || [] 
+                };
+             } catch (error) {
+                 console.error("Error fetching initial data:", error);
+                 return { contentError: error.message, pengaduan: [], informasi: [] }; 
+             }
+        };
+
+         const fetchUserRiwayat = async (userId) => {
+             console.log("Fetching user riwayat...");
+             try {
+                 const { data, error } = await supabase
+                     .from('pengaduan')
+                     .select('id, created_at, judul, deskripsi, lampiran_url, status, user_id, nim')
+                     .eq('user_id', userId)
+                     .order('created_at', { ascending: false });
+                 if (error) throw error;
+                 console.log("Fetch user riwayat selesai.");
+                 return { pengaduan: data || [] }; // Hanya kembalikan data pengaduan
+             } catch (error) {
+                  console.error("Error fetching user riwayat:", error);
+                  return { contentError: error.message, pengaduan: [] };
+             }
+        };
+
+
+        const showMessage = (message, type = 'error', containerId = 'message-container') => {
+            const container = document.getElementById(containerId);
+            const color = type === 'error' ? 'red' : 'green';
+            if (container) container.innerHTML = `<div class="bg-${color}-100 border border-${color}-400 text-${color}-700 px-4 py-3 rounded-lg my-4" role="alert">${message}</div>`;
+        };
+        
+        const setLoading = (isLoading, buttonId) => {
+             const btn = document.getElementById(buttonId);
+             if(!btn) return;
+             btn.disabled = isLoading;
+             if(isLoading) {
+                 btn.dataset.originalText = btn.innerText;
+                 btn.innerHTML = `<div class="spinner rounded-full h-5 w-5 border-b-2 border-white mx-auto"></div>`;
+             } else {
+                 // Cek jika originalText pernah disimpan
+                 if (btn.dataset.originalText) {
+                     btn.innerText = btn.dataset.originalText;
+                 } else {
+                    // Fallback manual jika originalText tidak ada
+                    if (buttonId === 'login-button') btn.innerText = 'Masuk';
+                    else if (buttonId === 'register-button') btn.innerText = 'Daftar';
+                    else if (buttonId === 'update-profile-button') btn.innerText = 'Simpan';
+                    else if (buttonId === 'add-info-button') btn.innerText = 'Simpan';
+                    else if (buttonId === 'submit-pengaduan-btn') btn.innerText = 'Kirim Pengaduan';
+                    else btn.innerText = 'Submit'; // Default
+                 }
+             }
+        };
+
+        const showToast = (message, duration = 3000) => {
+            const toast = document.createElement('div');
+            toast.className = 'fixed bottom-5 right-5 bg-green-600 text-white px-6 py-3 rounded-lg shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 z-[100]';
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            setTimeout(() => toast.classList.remove('translate-y-20', 'opacity-0'), 10);
+            setTimeout(() => { toast.classList.add('translate-y-20', 'opacity-0'); setTimeout(() => toast.remove(), 300); }, duration);
+        };
+        
+        // ===================================================================================
+        // INISIALISASI & RENDER APLIKASI
+        // ===================================================================================
+        const setState = (newState) => {
+            Object.assign(state, newState);
+            renderApp();
+        };
+        
+        const renderApp = () => {
+            const app = document.getElementById('app');
+            const modalRoot = document.getElementById('modal-root');
+            const { currentPage } = state;
+            
+            if (currentPage === 'dashboard') app.innerHTML = renderFunctions.DashboardPage();
+            else if (currentPage === 'login') app.innerHTML = renderFunctions.LoginPage();
+            else if (currentPage === 'register') app.innerHTML = renderFunctions.RegisterPage();
+            else app.innerHTML = renderFunctions.LandingPage();
+            
+            let modalHTML = '';
+            if (state.isEditProfileModalOpen) modalHTML += renderFunctions.ModalEditProfile();
+            if (state.selectedPengaduanDetail) modalHTML += renderFunctions.ModalDetailPengaduan();
+            if (state.isAddInfoModalOpen) modalHTML += renderFunctions.ModalAddInfo();
+            modalRoot.innerHTML = modalHTML;
+
+            // Efek transisi modal
+            setTimeout(() => {
+                const modals = {
+                    'modal-edit-profile': state.isEditProfileModalOpen,
+                    'modal': state.selectedPengaduanDetail,
+                    'modal-add-info': state.isAddInfoModalOpen
+                };
+                for (const [key, condition] of Object.entries(modals)) {
+                    if (condition) {
+                        const backdropId = key === 'modal' ? 'modal-backdrop' : `${key}-backdrop`;
+                        const boxId =  key === 'modal' ? 'modal-box' : `${key}-box`;
+                        document.getElementById(backdropId)?.classList.add('opacity-100');
+                        document.getElementById(boxId)?.classList.replace('scale-95', 'scale-100');
+                    }
+                }
+            }, 10);
+        };
+
+        const initializeEventListeners = () => {
+            // HANYA pasang listener satu kali
+            if (window.appInitialized) return;
+            window.appInitialized = true;
+
+            console.log("Memasang event listeners...");
+            document.body.addEventListener('click', (e) => { 
+                const target = e.target.closest('[data-action]'); 
+                if(target && actions[target.dataset.action]) { 
+                    e.preventDefault(); 
+                    console.log(`Action triggered: ${target.dataset.action}`);
+                    actions[target.dataset.action](target); 
+                } 
+            });
+
+            document.body.addEventListener('submit', (e) => {
+                const formActions = {
+                    'login-form': handleLogin, 'register-form': handleRegister,
+                    'form-pengaduan': handleCreatePengaduan, 'form-edit-profile': handleUpdateProfile,
+                    'form-add-info': handleAddInfo
+                };
+                if (formActions[e.target.id]) {
+                    e.preventDefault();
+                    console.log(`Form submitted: ${e.target.id}`);
+                    formActions[e.target.id](e);
+                }
+            });
+
+            // Listener untuk file upload (drag, drop, change)
+            document.body.addEventListener('change', (e) => { if (e.target.id === 'lampiran-input') handleFileChange(e.target.files[0]); });
+            document.body.addEventListener('dragover', (e) => { const el = e.target.closest('#upload-container'); if(el) { e.preventDefault(); el.classList.add('border-green-500'); } });
+            document.body.addEventListener('dragleave', (e) => { const el = e.target.closest('#upload-container'); if(el) el.classList.remove('border-green-500'); });
+            document.body.addEventListener('drop', (e) => { const el = e.target.closest('#upload-container'); if(el) { e.preventDefault(); el.classList.remove('border-green-500'); const files = e.dataTransfer.files; if (files.length > 0) { document.getElementById('lampiran-input').files = files; handleFileChange(files[0]); } } });
+        }
+        
+        const init = () => {
+            console.log("Aplikasi Dimulai.");
+            renderApp(); // Render awal (Landing Page)
+            initializeEventListeners(); // Pasang listener
+            
+            supabase.auth.onAuthStateChange(async (_event, session) => {
+                console.log(`Auth state changed: ${_event}`);
+                const user = session?.user;
+                
+                // --- PEMBERSIHAN REAL-TIME SAAT LOGOUT ---
+                if (state.pengaduanSubscription) {
+                    supabase.removeChannel(state.pengaduanSubscription);
+                    state.pengaduanSubscription = null;
+                }
+                if (state.informasiSubscription) {
+                    supabase.removeChannel(state.informasiSubscription);
+                    state.informasiSubscription = null;
+                }
+
+                if (user) {
+                    // --- USER LOGIN ---
+                    const meta = user.user_metadata || {};
+                    const currentUserData = {
+                        id: user.id, email: user.email, name: meta.name, nim: meta.nim,
+                        role: meta.role || 'user', angkatan: meta.angkatan,
+                        jurusan: meta.jurusan, bio: meta.bio
+                    };
+                    
+                    const defaultPage = { admin: 'home', user: 'buat-pengaduan' };
+                    const initialPage = defaultPage[currentUserData.role]; 
+                    
+                    setState({ 
+                        currentPage: 'dashboard', 
+                        currentUser: currentUserData, 
+                        activeDashboardPage: initialPage,
+                        isLoadingContent: true, // Tampilkan loading
+                        contentError: null
+                    });
+
+                    // Muat data awal (info untuk semua, pengaduan HANYA untuk admin)
+                    const initialData = await fetchInitialData(user.id, currentUserData.role); 
+                    
+                    // Cek jika user masih login SETELAH data di-fetch
+                    const currentSession = await supabase.auth.getSession();
+                    if (currentSession.data.session?.user?.id === user.id) {
+                         setState({ 
+                            isLoadingContent: false, // Sembunyikan loading
+                            ...initialData // Sebarkan data (pengaduan & informasi)
+                         });
+                    } else {
+                        console.log("User logout sebelum data awal dimuat.");
+                        return; // Jangan set state, biarkan onAuthStateChange jalan lagi
+                    }
+
+                    // --- SETUP REAL-TIME (SETELAH LOGIN) ---
+
+                    // 1. Real-time untuk INFORMASI (Semua user)
+                    if (!state.informasiSubscription) {
+                        state.informasiSubscription = supabase.channel('advoeducate-informasi')
+                            .on('postgres_changes', { event: '*', schema: 'public', table: 'informasi' }, 
+                            (payload) => {
+                                console.log('RT Informasi Diterima:', payload.eventType);
+                                let currentData = [...state.informasi];
+                                if (payload.eventType === 'INSERT') currentData.unshift(payload.new);
+                                else if (payload.eventType === 'UPDATE') {
+                                    const index = currentData.findIndex(i => i.id === payload.new.id);
+                                    if (index !== -1) currentData[index] = payload.new;
+                                } 
+                                else if (payload.eventType === 'DELETE') currentData = currentData.filter(i => i.id !== payload.old.id);
+                                currentData.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+                                setState({ informasi: currentData });
+                            })
+                            .subscribe(status => console.log(`Subscription Informasi: ${status}`));
+                    }
+
+                    // 2. Real-time untuk PENGADUAN (Logika berbeda)
+                    if (!state.pengaduanSubscription) {
+                        const handleRealtimePengaduan = (payload) => {
+                             console.log('RT Pengaduan Diterima:', payload.eventType);
+                             // Hanya update data real-time jika dia admin
+                             if (state.currentUser?.role === 'admin') {
+                                let currentData = [...state.pengaduan];
+                                if (payload.eventType === 'INSERT') currentData.unshift(payload.new);
+                                else if (payload.eventType === 'UPDATE') {
+                                    const index = currentData.findIndex(p => p.id === payload.new.id);
+                                    if (index !== -1) currentData[index] = payload.new;
+                                } 
+                                else if (payload.eventType === 'DELETE') currentData = currentData.filter(p => p.id !== payload.old.id);
+                                currentData.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+                                setState({ pengaduan: currentData });
+                             }
+                             // Jika dia user biasa dan sedang di halaman riwayat, update datanya
+                             else if (state.currentUser?.role === 'user' && state.activeDashboardPage === 'riwayat') {
+                                let currentData = [...state.pengaduan];
+                                const index = currentData.findIndex(p => p.id === payload.new.id);
+                                if (index !== -1) {
+                                    currentData[index] = payload.new; // Update status
+                                    setState({ pengaduan: currentData });
+                                }
+                             }
+                        };
+                        
+                        let channelFilter = 'advoeducate-pengaduan-admin'; // Channel default
+                        let filterOptions = {}; // Filter default
+                        
+                        // Jika user, hanya dengarkan perubahan PADA ID MEREKA
+                        if(currentUserData.role === 'user') {
+                            channelFilter = `advoeducate-pengaduan-user-${user.id}`;
+                            filterOptions = { filter: `user_id=eq.${user.id}` };
+                        }
+
+                        state.pengaduanSubscription = supabase.channel(channelFilter)
+                            .on('postgres_changes', { event: '*', schema: 'public', table: 'pengaduan', ...filterOptions }, handleRealtimePengaduan)
+                            .subscribe(status => console.log(`Subscription Pengaduan (${currentUserData.role}): ${status}`));
+                    }
+
+
+                } else {
+                    // --- USER LOGOUT ---
+                    console.log("User logout, membersihkan state.");
+                    setState({ 
+                        currentPage: 'landing', 
+                        currentUser: null,
+                        activeDashboardPage: null,
+                        pengaduan: [],
+                        informasi: [],
+                        contentError: null,
+                        isLoadingContent: false
+                    });
+                }
+            });
+        };
+
+        init();
+    </script>
+</body>
+</html>
